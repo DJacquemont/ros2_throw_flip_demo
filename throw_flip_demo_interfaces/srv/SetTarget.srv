@@ -1,0 +1,6 @@
+sensor_msgs/JointState target_state
+float64 margin_position
+float64 margin_velocity
+float64 margin_acceleration
+---
+string status

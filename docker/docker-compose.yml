@@ -1,0 +1,46 @@
+services:
+  ros_humble:
+    user: ros
+    env_file: .env
+    network_mode: host
+    build:
+      context: ..
+      network: host
+      dockerfile: docker/Dockerfile
+      args:
+        ROS_DISTRO: humble
+      ssh:
+        default: ${SSH_AUTH_SOCK}
+        
+    devices:
+      - /dev/ttyUSB1:/dev/ttyUSB1
+        
+    stdin_open: true
+    tty: true
+    privileged: true
+    cap_add:
+      - ALL
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [ gpu ]
+    volumes:
+      - ../throw_flip_demo:/home/${ROS_USER}/ros2_ws/src/throw_flip_demo
+      - ../throw_flip_demo_interfaces:/home/${ROS_USER}/ros2_ws/src/throw_flip_demo_interfaces
+      # - ./neura_robot_description:/home/${ROS_USER}/ros2_ws/src/neura_robot_description
+      # - ./moveit_maira7m:/home/${ROS_USER}/ros2_ws/src/moveit_maira7m
+      # - ./neura_service:/home/${ROS_USER}/ros2_ws/src/neura_service
+      # - ./neura_driver:/home/${ROS_USER}/ros2_ws/src/neura_driver
+      # - ./robot_description:/home/${ROS_USER}/ros2_ws/src/robot_description
+      # - ./neura_throwing:/home/${ROS_USER}/ros2_ws/src/neura_throwing
+
+      # - .vscode:/home/${ROS_USER}/ros2_ws/src/.vscode
+      - /tmp/.X11-unix:/tmp/.X11-unix
+      - /lib/modules:/lib/modules
+
+
+
