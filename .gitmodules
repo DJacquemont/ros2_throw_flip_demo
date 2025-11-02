@@ -1,0 +1,3 @@
+[submodule "2f85-python-driver"]
+	path = 2f85-python-driver
+	url = git@github.com:DJacquemont/2f85-python-driver.git

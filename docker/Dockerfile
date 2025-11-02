@@ -52,48 +52,35 @@ RUN apt install -y \
 
 RUN pip3 install --upgrade pip setuptools wheel packaging
 RUN pip3 install numpy==1.23.5
-RUN pip3 install pybullet pandas matplotlib prettytable ruckig pyserial minimalmodbus pynput
+RUN pip3 install pybullet pandas matplotlib prettytable ruckig pyserial minimalmodbus pynput scikit-learn
 
 # Add Robotpkg repository for pinocchio
 RUN echo "deb [arch=amd64] http://robotpkg.openrobots.org/packages/debian/pub $(lsb_release -cs) robotpkg" | sudo tee /etc/apt/sources.list.d/robotpkg.list
 RUN curl http://robotpkg.openrobots.org/packages/debian/robotpkg.key | sudo apt-key add -
 RUN sudo apt update -y && sudo apt install -qqy robotpkg-py310-pinocchio
 
-# WORKDIR /home/${USER}
-# Install CPP dependencies
-# COPY ./dependencies/cpp_debs ./dependencies/cpp_debs
-# WORKDIR /home/${USER}/dependencies/cpp_debs
-# RUN chmod +x ./installation_script.sh 
-# RUN ./installation_script.sh 
-
-
 USER ${USER}
 
-# # robotiq
-# WORKDIR /home/${USER}/ros2_ws/src
-# RUN git clone https://gitioc.upc.edu/ros2tutorials/robotiq_85_gripper.git
 
 # Copy working folder inside docker
 WORKDIR /home/${USER}/ros2_ws/src
 COPY ../throw_flip_demo ./throw_flip_demo
 COPY ../throw_flip_demo_interfaces ./throw_flip_demo_interfaces
-# COPY ./neura_robot_description ./neura_robot_description
-# COPY ./moveit_maira7m ./moveit_maira7m
-# COPY ./neura_service ./neura_service
-# COPY ./neura_driver ./neura_driver
-# COPY ./robot_description ./robot_description
-# COPY ./neura_throwing ./neura_throwing
+COPY ../2f85-python-driver ./2f85-python-driver
+
 
 # Ensure correct ownership of the workspace
+WORKDIR /home/${USER}/ros2_ws/src
 USER root
 RUN chown -R ${USER}:${USER} /home/${USER}
 USER ${USER}
 
 # # Build the workspace and source the devel/setup.bash
-# WORKDIR /home/${USER}/ros2_ws
 RUN rosdep update
 RUN rosdep install --from-paths /home/${USER}/ros2_ws/src --ignore-src -r -y
 
+WORKDIR /home/${USER}/ros2_ws/src/2f85-python-driver
+RUN pip3 install .
 
 ENV PYTHONPATH "${PYTHONPATH}:/opt/openrobots/lib/python3.10/site-packages/"
     

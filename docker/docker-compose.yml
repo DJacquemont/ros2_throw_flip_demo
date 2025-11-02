@@ -31,14 +31,8 @@ services:
     volumes:
       - ../throw_flip_demo:/home/${ROS_USER}/ros2_ws/src/throw_flip_demo
       - ../throw_flip_demo_interfaces:/home/${ROS_USER}/ros2_ws/src/throw_flip_demo_interfaces
-      # - ./neura_robot_description:/home/${ROS_USER}/ros2_ws/src/neura_robot_description
-      # - ./moveit_maira7m:/home/${ROS_USER}/ros2_ws/src/moveit_maira7m
-      # - ./neura_service:/home/${ROS_USER}/ros2_ws/src/neura_service
-      # - ./neura_driver:/home/${ROS_USER}/ros2_ws/src/neura_driver
-      # - ./robot_description:/home/${ROS_USER}/ros2_ws/src/robot_description
-      # - ./neura_throwing:/home/${ROS_USER}/ros2_ws/src/neura_throwing
-
-      # - .vscode:/home/${ROS_USER}/ros2_ws/src/.vscode
+      - ../2f85-python-driver:/home/${ROS_USER}/ros2_ws/src/2f85-python-driver
+      
       - /tmp/.X11-unix:/tmp/.X11-unix
       - /lib/modules:/lib/modules
 
