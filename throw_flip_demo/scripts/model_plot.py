@@ -348,7 +348,7 @@ def extract_bags(folder_path):
     # Read each CSV file into a numpy array, extract parameters, and store them in lists
     missing_num = 0
     for file in csv_files:
-        npz_file = os.path.join(os.path.dirname(file), 'log.bag/log.npz')  
+        npz_file = os.path.join(os.path.dirname(file), 'log/log.npz')  
         # complain the index and the name of the missing npz file
         if not os.path.exists(npz_file):
             print("Missing npz file: ", npz_file)
@@ -429,8 +429,10 @@ if __name__ == "__main__":
 
     errors_theta_land = []
 
-    log_path = os.path.join(os.path.dirname(__file__), "../") + 'analysis/log_251102_0.12_com_18_throws/Robot_Throwing_Experiments'
+    log_path = os.path.join(os.path.dirname(__file__), "../") + 'analysis/log_251104_0.12_com_18_throws/Robot_Throwing_Experiments'
     data1, data_parameter1 = extract_bags(log_path)
+    print(data1)
+    print(data_parameter1)
     for com_offset in com_offsets:
         df1 = extract_parameters(data1, data_parameter1, com_offset, plot = False, prediction_height=prediction_height)
 

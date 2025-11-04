@@ -162,7 +162,7 @@ class Ruckig_controller:
         end_fk[1][2] += distance
 
         # distance = np.linalg.norm(np.array(start_fk[1]) - np.array(end_fk[1]))
-        velocity = 2  # n seconds for 10cm
+        velocity = 1.5  # n seconds for 10cm
         self.time_traj_linear = velocity * (distance / 0.1) 
 
         

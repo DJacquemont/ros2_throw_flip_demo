@@ -15,9 +15,9 @@ import subprocess
 
 from throw_flip_demo.utils import is_objective_reached
 from throw_flip_demo.models import Models, model_subset
-from throw_flip_demo.model_plot import extract_parameters
-from throw_flip_demo.bag_to_npz_ros2 import bag_to_npz
-from class_throwing_controller import ThrowingController, ACTIVATE_GRIPPER
+from model_plot import extract_parameters
+from bag_to_npz_ros2 import bag_to_npz
+from throw_flip_demo.class_throwing_controller import ThrowingController, ACTIVATE_GRIPPER
 
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from geometry_msgs.msg import PointStamped, Point
@@ -224,11 +224,12 @@ if __name__ == '__main__':
     rclpy.init()
     throwing_controller = ThrowingController(obj_com=obj_com, run_fsm=run_fsm)
 
-    experiment_folder = os.path.join(os.path.dirname(__file__), "../") + 'analysis/log_251102_0.12_com_18_throws/Robot_Throwing_Experiments'
+    experiment_folder = os.path.join(os.path.dirname(__file__), "../") + 'analysis/log_251104_0.12_com_18_throws/Robot_Throwing_Experiments'
 
     # Prepare csv file for iterative learning
     model_name = "Delaunay"
     support_set = "Simplex"
+    # support_set = "Full"
     model_class = '2'
     desired_x = 1.2
     desired_theta = 360
@@ -316,11 +317,11 @@ if __name__ == '__main__':
         if j < n_repeat:
             trial_folder = experiment_folder + f"/Iterative/Iteration{i+1}/Throw{j+1}"
             os.makedirs(trial_folder, exist_ok=True)
-            rosbag_filename = "log.bag/log.bag_0.db3"
+            rosbag_folder = "log"
 
             # Start rosbag recording
             rosbag_process = subprocess.Popen(
-                ["ros2", "bag", "record", "-o", os.path.join(trial_folder, rosbag_filename),
+                ["ros2", "bag", "record", "-o", os.path.join(trial_folder, rosbag_folder),
                  "/vrpn_client_node/com_bar/pose",
                  "/vrpn_client_node/com_bar/pose_com",
                  "/com_bar/pose_from_dynaarm",
@@ -330,6 +331,9 @@ if __name__ == '__main__':
                  "/target_state",
                  "/robot_state",
                  "/real_trajectory",
+                 "/joint_trajectory_controller/joint_trajectory",
+                 "joint_states",
+                 "target_state",
                  "/joint_trajectory",
                  "/infos",
                  "/fsm_state",
@@ -386,7 +390,7 @@ if __name__ == '__main__':
 
             save_state = "wait"
 
-            bag_to_npz(trial_folder, rosbag_filename)
+            bag_to_npz(trial_folder, rosbag_folder)
             data = np.load(os.path.join(trial_folder, 'log.npz'))
             data_parameter = [experiment_param.iloc[0]['pitch'], experiment_param.iloc[0]['speed'], experiment_param.iloc[0]['damping']] 
             df_new = extract_parameters(data, data_parameter, obj_com, plot=False, prediction_height=None)

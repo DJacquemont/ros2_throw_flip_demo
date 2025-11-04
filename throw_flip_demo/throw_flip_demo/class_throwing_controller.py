@@ -23,10 +23,11 @@ from rclpy.duration import Duration
 
 from throw_flip_demo.ruckig_controller import Ruckig_controller
 
-from Robotiq2F85Driver import Robotiq2F85Driver
+from Robotiq2F85Driver.Robotiq2F85Driver import Robotiq2F85Driver
 
 NB_JOINTS = 6
-ACTIVATE_GRIPPER = False
+ACTIVATE_GRIPPER = True
+REAL_ARM = False
 
 class JointStateData:
     def __init__(self):
@@ -109,7 +110,8 @@ class ThrowingController(Node):
         self.robot_utils = RobotUtils(margin_position=0.9, margin_velocity=0.5, margin_acceleration=0.5, margin_torque=0.5, margin_jerk=0.5)
         self.rck = Ruckig_controller(self.robot_utils)
         # self.robot_utils.q_center = 0.5*(self.robot_utils.max_position+self.robot_utils.min_position)
-        self.robot_utils.q_center = np.array([0.0, -1.54, 2.03, 0, 1.16, -np.pi])
+        
+        self.robot_utils.q_center = np.array([2*np.pi*REAL_ARM, -1.54, 2.03, 0, 1.16, np.pi])
         #min = np.array([-2.8973, -1.7628, -2.8973, -3.0718, -2.8973, -0.0175, -2.8973])
         #max = np.array([ 2.8973,  1.7628,  2.8973, -0.0698,  2.8973,  3.7525,  2.8973])
 
@@ -119,7 +121,9 @@ class ThrowingController(Node):
         # rotation = R.from_euler('xyz', [-183, 0, 180/2], degrees=True).as_matrix() #XYZ rotation angles
         # translation = np.array([0.39, 0.405, 0.252])
         # self.q_grasping = self.robot_utils.inverse_kinematics(rotation, translation, self.q0)
-        self.q_grasping = np.array([-1.48, -0.23, 2.52, 0.0, -0.95, -np.pi])
+        # self.q_grasping = np.array([2*np.pi-1.48, -0.23, 2.52, 0.0, -0.95, np.pi])
+        # self.q_grasping = np.array([1.506+2*np.pi*REAL_ARM, -0.285, 2.130, 0.004, 1.255, 3.054])
+        self.q_grasping = np.array([2*np.pi*REAL_ARM, -0.287, 2.153, 0.035, 1.206, 3.101])
         
         self.time_init = None
 
@@ -134,7 +138,7 @@ class ThrowingController(Node):
         # self.f_acceleration_trajectory = lambda t : np.zeros(NB_JOINTS)
         
         if ACTIVATE_GRIPPER:
-            tty_device = '/dev/ttyUSB3'
+            tty_device = '/dev/ttyUSB1'
             self.gripper_control = Robotiq2F85Driver(serial_number='FT89FKDO', tty_device=tty_device, debug=False)
             self.gripper_control.reset()
             self.gripper_info = []
@@ -144,6 +148,7 @@ class ThrowingController(Node):
         self.fsm_state = "IDLE"
         
         self.dT = 1e-3
+        self.speed_scale = 0.15
         self.timer = self.create_timer(self.dT, self.timer_callback)
         self.rck = Ruckig_controller(self.robot_utils)
         
@@ -282,9 +287,9 @@ class ThrowingController(Node):
             pos, vel, acc = joint_traj_ruckig.at_time(t)
             point = JointTrajectoryPoint()
             point.positions = pos
-            point.velocities = vel
-            point.accelerations = acc
-            point.time_from_start = Duration(seconds=t).to_msg()
+            point.velocities = (np.array(vel) * self.speed_scale).tolist()
+            point.accelerations = (np.array(vel) * self.speed_scale**2).tolist()
+            point.time_from_start = Duration(seconds=t / self.speed_scale).to_msg()
             trajectory_msg.points.append(point)
             t += self.dT
 
@@ -294,10 +299,13 @@ class ThrowingController(Node):
         final_point.positions = pos
         final_point.velocities = vel
         final_point.accelerations = acc
-        final_point.time_from_start = Duration(seconds=self.rck.joint_traj_ruckig.duration).to_msg()
+        final_point.time_from_start = Duration(seconds=self.rck.joint_traj_ruckig.duration / self.speed_scale).to_msg()
         trajectory_msg.points.append(final_point)
 
         self.pub_traj.publish(trajectory_msg)
+        
+        new_duration = joint_traj_ruckig.duration/self.speed_scale
+        return new_duration
         
     def send_full_traj_msg_linear(self):
 

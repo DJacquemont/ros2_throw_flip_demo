@@ -2,6 +2,7 @@
 import time
 import numpy as np
 import copy
+import shutil
 # rclpy calls happen via the Node passed in as `self` of ThrowingController
 import rclpy
 from rclpy.time import Time
@@ -15,15 +16,14 @@ from datetime import datetime
 import threading
 import yaml
 from throw_flip_demo.utils import is_objective_reached
-from class_throwing_controller import ThrowingController, ACTIVATE_GRIPPER
+from throw_flip_demo.class_throwing_controller import ThrowingController, ACTIVATE_GRIPPER
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 # import state_representation as sr
 from geometry_msgs.msg import PointStamped, Point
 from std_msgs.msg import String
 
-SIM = True
-ACTIVATE_GRIPPER = False
+speed_scale = 0.3
 
 class run_fsm:
     def run(self):
@@ -31,12 +31,13 @@ class run_fsm:
         current_time_ros = self.get_clock().now()
 
         if ACTIVATE_GRIPPER:
+            gripper_status = self.gripper_control.read_status()
             self.gripper_info.append([
                 self.gripper_i,
                 current_time_ros.nanoseconds * 1e-9,
-                self.gripper_control.current(),
-                self.gripper_control.opening(),
-                self.gripper_control.object_detected(),
+                gripper_status.current,
+                gripper_status.opening,
+                gripper_status.obj_detected,
                 self.fsm_state
             ])
             self.gripper_i += 1
@@ -51,16 +52,26 @@ class run_fsm:
         self.fsm_state_pub.publish(msg)
 
         ## ---------------- FSM ---------------- ##
-
+        
         if self.fsm_state == "IDLE":
-            self.rck.generate_trajectory(current_position, current_velocity, self.q_grasping, self.q0_dot)
+            self.rck.generate_trajectory(current_position, current_velocity, self.q0, self.q0_dot)
+            # self.rck.generate_trajectory(current_position, current_velocity, self.q_grasping, self.q0_dot)
             self.send_full_traj_msg(self.rck.joint_traj_ruckig)
             self.time_init = time.time()
 
-            self.fsm_state = "GRASP_POSE"
+            self.fsm_state = "TO_GRASP_POSE"
+
+        if self.fsm_state == "TO_GRASP_POSE":
+            if time.time() - self.time_init >= self.rck.joint_traj_ruckig.duration * (1/self.speed_scale) + 1:
+                # self.rck.generate_trajectory(current_position, current_velocity, self.q0, self.q0_dot)
+                self.rck.generate_trajectory(current_position, current_velocity, self.q_grasping, self.q0_dot)
+                self.send_full_traj_msg(self.rck.joint_traj_ruckig)
+                self.time_init = time.time()
+
+                self.fsm_state = "GRASP_POSE"
 
         elif self.fsm_state == "GRASP_POSE":
-            if time.time() - self.time_init >= self.rck.joint_traj_ruckig.duration + 0.5:
+            if time.time() - self.time_init >= self.rck.joint_traj_ruckig.duration * (1/self.speed_scale) + 1:
                 self.fsm_state = "PICKING"
                 self.get_logger().info("Picking object")
                 if ACTIVATE_GRIPPER:
@@ -86,10 +97,12 @@ class run_fsm:
             if self.rck.is_linear_trajectory_finished():
                 self.rck.generate_trajectory(current_position, current_velocity, self.q0, self.q0_dot)
                 self.send_full_traj_msg(self.rck.joint_traj_ruckig)
+                self.time_init = time.time()
                 self.fsm_state = "HOMING"
 
         elif self.fsm_state == "HOMING":
-            if self.rck.is_trajectory_finished():
+            # if self.rck.is_trajectory_finished():
+            if time.time() - self.time_init >= self.rck.joint_traj_ruckig.duration * (1/self.speed_scale) + 1:
                 self.fsm_state = "IDLE_THROWING"
                 self.command_published = False
 
@@ -136,22 +149,40 @@ class run_fsm:
                 for i in range(len(t)):
                     p = JointTrajectoryPoint()
                     p.positions = q_slow[i].tolist()
-                    p.velocities = q_slow_dot[i].tolist()
-                    p.accelerations = q_slow_dotdot.tolist()
-                    p.time_from_start = rclpy.duration.Duration(seconds=(duration_throw + float(t[i]) + self.dT)).to_msg()
+                    p.velocities = (np.array(q_slow_dot[i]) * speed_scale).tolist()
+                    p.accelerations = (np.array(q_slow_dotdot) * speed_scale**2).tolist()
+                    p.time_from_start = rclpy.duration.Duration(
+                        seconds=(duration_throw + float(t[i]) + self.dT) / speed_scale
+                    ).to_msg()
                     traj_slow.points.append(p)
     
                 # Point with ZERO velocity at the end
                 p = JointTrajectoryPoint()
-                p.positions = (q_slow[-1] + q_slow_dot[-1] * self.dT + 0.5 * q_slow_dotdot * (self.dT ** 2)).tolist()
+                p.positions = (
+                    q_slow[-1]
+                    + q_slow_dot[-1] * self.dT
+                    + 0.5 * q_slow_dotdot * (self.dT ** 2)
+                ).tolist()
                 p.velocities = [0.0] * len(q_slow_dot[-1])
                 p.accelerations = [0.0] * len(q_slow_dotdot)
                 p.time_from_start = rclpy.duration.Duration(
-                    seconds=(duration_throw + delta_t_slow + 2*self.dT)
+                    seconds=(duration_throw + delta_t_slow + 2 * self.dT) / speed_scale
                 ).to_msg()
                 traj_slow.points.append(p)
 
-                # Stitching trajectories (THROW + SLOW)
+                # --- Apply slowdown to THROW part as well ---
+                for point in traj_to_throw.points:
+                    point.velocities = (np.array(point.velocities) * speed_scale).tolist()
+                    point.accelerations = (np.array(point.accelerations) * speed_scale**2).tolist()
+                    old_time = (
+                        point.time_from_start.sec
+                        + point.time_from_start.nanosec * 1e-9
+                    )
+                    point.time_from_start = rclpy.duration.Duration(
+                        seconds=old_time / speed_scale
+                    ).to_msg()
+
+                # --- Stitching trajectories (THROW + SLOW) ---
                 full_traj = JointTrajectory()
                 full_traj.joint_names = traj_to_throw.joint_names
                 full_traj.points = traj_to_throw.points + traj_slow.points
@@ -161,7 +192,7 @@ class run_fsm:
                 self.get_logger().info("About to throw")
                 self.pub_traj.publish(full_traj)
                 self.time_init = time.time()
-                self.motion_duration = duration_throw + delta_t_slow
+                self.motion_duration = (duration_throw + delta_t_slow) / speed_scale
                 self.fsm_state = "THROWING"
 
         elif self.fsm_state == "THROWING":
@@ -314,7 +345,7 @@ if __name__ == '__main__':
     name_file = "experiment_progress"
     name_folder = "Robot_Throwing_Experiments"
     log_folder = f"log_{datetime.now().strftime('%y%m%d')}_{obj_com}_com_{mesh_experiment_param.shape[0]*throws_per_param}_throws"
-    rosbag_filename = "log.bag"
+    rosbag_folder = "log"
 
     num_exp = mesh_experiment_param.shape[0]
 
@@ -348,7 +379,7 @@ if __name__ == '__main__':
             print("Yeah")
             
             rosbag_process = subprocess.Popen(
-                ["ros2", "bag", "record", "-o", os.path.join(trial_folder, rosbag_filename),
+                ["ros2", "bag", "record", "-o", os.path.join(trial_folder, rosbag_folder),
                  "/vrpn_client_node/com_bar/pose",
                  "/vrpn_client_node/com_bar/pose_com",
                  "/com_bar/pose_from_dynaarm",
@@ -358,6 +389,9 @@ if __name__ == '__main__':
                  "/target_state",
                  "/robot_state",
                  "/real_trajectory",
+                 "/joint_trajectory_controller/joint_trajectory",
+                 "joint_states",
+                 "target_state",
                  "/joint_trajectory",
                  "/infos",
                  "/fsm_state",
@@ -384,8 +418,7 @@ if __name__ == '__main__':
             throwing_controller.gripper_info = []
             throwing_controller.gripper_i = 0
             
-            # uncomment
-            # gripper_state = "wait"
+            gripper_state = "wait"
 
             try:
                 throwing_controller.deactivate_controller(['freedrive_controller'])
@@ -408,7 +441,7 @@ if __name__ == '__main__':
                             orientation = pose.orientation
                             x, y, z = position.x, position.y, position.z
                             qx, qy, qz, qw = orientation.x, orientation.y, orientation.z, orientation.w
-                            break                    
+                            break
 
             except KeyboardInterrupt:
                 throwing_controller.activate_controller(['freeze_controller'])
@@ -427,9 +460,6 @@ if __name__ == '__main__':
 
             print("Press S to save and D to delete data of current throw")
             save_state = "wait"
-            
-            # remove
-            save_state = "save"
 
             while True:
                 if save_state == "save":
@@ -464,8 +494,8 @@ if __name__ == '__main__':
                     break
 
                 elif save_state == "delete":
-                    if os.path.exists(os.path.join(trial_folder, rosbag_filename)):
-                        os.remove(os.path.join(trial_folder, rosbag_filename))
+                    if os.path.exists(os.path.join(trial_folder, rosbag_folder)):
+                        shutil.rmtree(os.path.join(trial_folder, rosbag_folder))
                     print("Data NOT saved")
                     break
 

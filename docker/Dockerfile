@@ -15,6 +15,8 @@ RUN useradd -m ${USER} && \
     usermod -aG sudo ${USER} && \
     echo "${USER} ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
 
+RUN usermod -aG dialout ${USER}
+
 # User provided arguments
 ARG HOST_GID=1000
 ARG GIT_NAME=""
@@ -79,8 +81,8 @@ USER ${USER}
 RUN rosdep update
 RUN rosdep install --from-paths /home/${USER}/ros2_ws/src --ignore-src -r -y
 
-WORKDIR /home/${USER}/ros2_ws/src/2f85-python-driver
-RUN pip3 install .
+# WORKDIR /home/${USER}/ros2_ws/src/2f85-python-driver
+RUN pip3 install /home/${USER}/ros2_ws/src/2f85-python-driver
 
 ENV PYTHONPATH "${PYTHONPATH}:/opt/openrobots/lib/python3.10/site-packages/"
     

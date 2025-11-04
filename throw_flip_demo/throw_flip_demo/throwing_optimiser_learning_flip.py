@@ -18,12 +18,12 @@ from std_srvs.srv import Trigger
 
 # import state_representation as sr
 from .robot_utils import RobotUtils
+from .class_throwing_controller import REAL_ARM
 
 import pinocchio as pin
 # import cvxpy as cp
 
 NB_JOINTS = 6
-
 
 class ThrowingOptimiserMod(Node):               # ROS2: Inherit from Node
     def __init__(self):
@@ -121,7 +121,9 @@ class ThrowingOptimiserMod(Node):               # ROS2: Inherit from Node
         self.get_logger().info(f"command received: {command.point}")
         if self.fsm_state in ["IDLE_THROWING", "THROWING"]:
             # qd = np.array([0.0, 0.792419048, -0.9453, 0.0, 1.71886364, 0.0])
-            qd = np.array([0.0, 0.32, 0.99, 0, 1.16, -np.pi])
+            # qd = np.array([0.0, 0.32, 0.99, 0, 1.16, -np.pi])
+            # qd = np.array([0, 0.32, 0.99, 0, 1.16, -np.pi])
+            qd = np.array([2*np.pi*REAL_ARM, 0.32, 0.99, 0, 1.16, np.pi])
             qd_dot = np.array([0.0, -0.242806452, 1.91372841, 0.0, 2.31849416, 0.0])
             qd_dotdot = np.array([0.0, 2.70510605, -3.12763273, 0.0, -2.82468418, 0.0]) * 0.5
             self.robot_utils.margin_acceleration = 0.4
