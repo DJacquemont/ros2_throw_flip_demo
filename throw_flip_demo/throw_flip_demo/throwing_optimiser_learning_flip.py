@@ -123,10 +123,18 @@ class ThrowingOptimiserMod(Node):               # ROS2: Inherit from Node
             # qd = np.array([0.0, 0.792419048, -0.9453, 0.0, 1.71886364, 0.0])
             # qd = np.array([0.0, 0.32, 0.99, 0, 1.16, -np.pi])
             # qd = np.array([0, 0.32, 0.99, 0, 1.16, -np.pi])
-            qd = np.array([2*np.pi*REAL_ARM, 0.32, 0.99, 0, 1.16, np.pi])
-            qd_dot = np.array([0.0, -0.242806452, 1.91372841, 0.0, 2.31849416, 0.0])
-            qd_dotdot = np.array([0.0, 2.70510605, -3.12763273, 0.0, -2.82468418, 0.0]) * 0.5
-            self.robot_utils.margin_acceleration = 0.4
+            
+            qd = np.array([2*np.pi*REAL_ARM, 0.61086524, 1.30899694, 0., 0.52359878, np.pi])
+            # velocity_throw = 0.6
+            velocity_throw = 3.2
+            p_dot = np.array([-1, 0, 1])
+            p_dot = velocity_throw *(p_dot / np.linalg.norm(p_dot))
+            qd_dot = self.robot_utils.inverse_velocity(qd, p_dot, None)
+            
+            # qd = np.array([2*np.pi*REAL_ARM, 0.239, 1.269, 0.05, 1.205, np.pi])
+            # qd_dot = np.array([0.0, -0.242806452, 1.91372841, 0.0, 2.31849416, 0.0])
+            qd_dotdot = np.array([0.0, 2.70510605, -3.12763273, 0.0, -2.82468418, 0.0]) * 0.5 # Not in use
+            # self.robot_utils.margin_acceleration = 0.4
 
             delta_pitch_per_joint = command.point.x / 3.0
             qd[1] -= delta_pitch_per_joint

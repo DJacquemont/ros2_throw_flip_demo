@@ -23,8 +23,6 @@ from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from geometry_msgs.msg import PointStamped, Point
 from std_msgs.msg import String
 
-speed_scale = 0.3
-
 class run_fsm:
     def run(self):
         global gripper_state
@@ -62,7 +60,7 @@ class run_fsm:
             self.fsm_state = "TO_GRASP_POSE"
 
         if self.fsm_state == "TO_GRASP_POSE":
-            if time.time() - self.time_init >= self.rck.joint_traj_ruckig.duration * (1/self.speed_scale) + 1:
+            if (time.time() - self.time_init >= self.rck.joint_traj_ruckig.duration * (1/self.speed_scale) + 1) and np.linalg.norm(current_velocity) < 0.1:
                 # self.rck.generate_trajectory(current_position, current_velocity, self.q0, self.q0_dot)
                 self.rck.generate_trajectory(current_position, current_velocity, self.q_grasping, self.q0_dot)
                 self.send_full_traj_msg(self.rck.joint_traj_ruckig)
@@ -95,7 +93,10 @@ class run_fsm:
 
         elif self.fsm_state == "ABOVE_GRASP_POVE":
             if self.rck.is_linear_trajectory_finished():
-                self.rck.generate_trajectory(current_position, current_velocity, self.q0, self.q0_dot)
+            #     self.command_published = False
+            #     self.fsm_state = "IDLE_THROWING"
+                qH =  np.array([0., -0.23, 1.661, 0.033, 1.639, 3.116])
+                self.rck.generate_trajectory(current_position, current_velocity, qH, self.q0_dot)
                 self.send_full_traj_msg(self.rck.joint_traj_ruckig)
                 self.time_init = time.time()
                 self.fsm_state = "HOMING"
@@ -105,6 +106,77 @@ class run_fsm:
             if time.time() - self.time_init >= self.rck.joint_traj_ruckig.duration * (1/self.speed_scale) + 1:
                 self.fsm_state = "IDLE_THROWING"
                 self.command_published = False
+
+        # elif self.fsm_state == "IDLE_THROWING":
+        #     if self.command_published == False:
+        #         exp_command_msg = PointStamped()
+        #         exp_command_msg.header.stamp = self.get_clock().now().to_msg()
+        #         exp_command_msg.point = Point(x=self.experiment_param[0],
+        #                                         y=self.experiment_param[1],
+        #                                         z=self.experiment_param[2])
+        #         self.exp_command_pub.publish(exp_command_msg)
+        #         self.get_logger().info("Published experiment_param")
+        #         self.command_published = True
+
+        #     if self.throw_target.get_positions() is not None:
+        #         self.get_logger().info("Generating throw trajectory")
+                
+        #         # Generate THROW trajectory
+        #         q_throw = self.throw_target.get_positions()
+        #         q_throw_dot = self.throw_target.get_velocities()
+        #         self.throw_target.set_positions(None)
+        #         self.throw_target.set_velocities(None)
+
+        #         self.rck.generate_trajectory(current_position,
+        #                                         current_velocity,
+        #                                         q_throw,
+        #                                         q_throw_dot)
+        #         traj_to_throw = self.rck.get_full_trajectory(list(self.joint_limits.keys()), self.get_clock().now().to_msg())
+        #         duration_throw = self.rck.joint_traj_ruckig.duration
+
+        #         # Generate SLOW trajectory
+        #         delta_t_slow = 0.01  # [s]
+        #         t = np.arange(0, delta_t_slow + self.dT, self.dT)
+        #         q_slow_dotdot = - self.experiment_param[2] * q_throw_dot
+
+        #         t_col = t[:, np.newaxis]
+        #         q_slow_dot = q_throw_dot + q_slow_dotdot * t_col
+        #         q_slow = q_throw + q_throw_dot * t_col + 0.5 * q_slow_dotdot * (t_col ** 2)
+
+        #         traj_slow = JointTrajectory()
+        #         traj_slow.joint_names = traj_to_throw.joint_names
+
+        #         traj_slow.points = []
+        #         for i in range(len(t)):
+        #             p = JointTrajectoryPoint()
+        #             p.positions = q_slow[i].tolist()
+        #             p.velocities = q_slow_dot[i].tolist()
+        #             p.accelerations = q_slow_dotdot.tolist()
+        #             p.time_from_start = rclpy.duration.Duration(seconds=(duration_throw + float(t[i]) + self.dT)).to_msg()
+        #             traj_slow.points.append(p)
+    
+        #         # Point with ZERO velocity at the end
+        #         p = JointTrajectoryPoint()
+        #         p.positions = (q_slow[-1] + q_slow_dot[-1] * self.dT + 0.5 * q_slow_dotdot * (self.dT ** 2)).tolist()
+        #         p.velocities = [0.0] * len(q_slow_dot[-1])
+        #         p.accelerations = [0.0] * len(q_slow_dotdot)
+        #         p.time_from_start = rclpy.duration.Duration(
+        #             seconds=(duration_throw + delta_t_slow + 2*self.dT)
+        #         ).to_msg()
+        #         traj_slow.points.append(p)
+
+        #         # Stitching trajectories (THROW + SLOW)
+        #         full_traj = JointTrajectory()
+        #         full_traj.joint_names = traj_to_throw.joint_names
+        #         full_traj.points = traj_to_throw.points + traj_slow.points
+        #         full_traj.header.stamp = self.get_clock().now().to_msg()
+
+        #         # Publish concatenated trajectory
+        #         self.get_logger().info("About to throw")
+        #         self.pub_traj.publish(full_traj)
+        #         self.time_init = time.time()
+        #         self.motion_duration = duration_throw + delta_t_slow
+        #         self.fsm_state = "THROWING"
 
         elif self.fsm_state == "IDLE_THROWING":
             if self.command_published == False:
@@ -134,8 +206,8 @@ class run_fsm:
                 duration_throw = self.rck.joint_traj_ruckig.duration
 
                 # Generate SLOW trajectory
-                delta_t_slow = 0.01  # [s]
-                t = np.arange(0, delta_t_slow + self.dT, self.dT)
+                self.delta_t_slow = 0.2  # [s]
+                t = np.arange(0, self.delta_t_slow + self.dT, self.dT)
                 q_slow_dotdot = - self.experiment_param[2] * q_throw_dot
 
                 t_col = t[:, np.newaxis]
@@ -149,55 +221,70 @@ class run_fsm:
                 for i in range(len(t)):
                     p = JointTrajectoryPoint()
                     p.positions = q_slow[i].tolist()
-                    p.velocities = (np.array(q_slow_dot[i]) * speed_scale).tolist()
-                    p.accelerations = (np.array(q_slow_dotdot) * speed_scale**2).tolist()
+                    p.velocities = (np.array(q_slow_dot[i]) * self.speed_scale).tolist()
+                    p.accelerations = (np.array(q_slow_dotdot) * self.speed_scale**2).tolist()
                     p.time_from_start = rclpy.duration.Duration(
-                        seconds=(duration_throw + float(t[i]) + self.dT) / speed_scale
+                        seconds=(duration_throw + float(t[i]) + self.dT) / self.speed_scale
                     ).to_msg()
                     traj_slow.points.append(p)
-    
-                # Point with ZERO velocity at the end
-                p = JointTrajectoryPoint()
-                p.positions = (
-                    q_slow[-1]
-                    + q_slow_dot[-1] * self.dT
-                    + 0.5 * q_slow_dotdot * (self.dT ** 2)
-                ).tolist()
-                p.velocities = [0.0] * len(q_slow_dot[-1])
-                p.accelerations = [0.0] * len(q_slow_dotdot)
-                p.time_from_start = rclpy.duration.Duration(
-                    seconds=(duration_throw + delta_t_slow + 2 * self.dT) / speed_scale
-                ).to_msg()
-                traj_slow.points.append(p)
+                    
+                self.rck.generate_trajectory(traj_slow.points[-1].positions,
+                                                traj_slow.points[-1].velocities,
+                                                self.q0, self.q0_dot, traj_slow.points[-1].accelerations)
+                
+                
+                traj_to_home = self.rck.get_full_trajectory(list(self.joint_limits.keys()), self.get_clock().now().to_msg())
+                
+                last_slow_time = (
+                    traj_slow.points[-1].time_from_start.sec
+                    + traj_slow.points[-1].time_from_start.nanosec * 1e-9
+                )
+
+                # Adjust all points in traj_to_home
+                for point in traj_to_home.points:
+                    point.velocities = (np.array(point.velocities) * self.speed_scale).tolist()
+                    point.accelerations = (np.array(point.accelerations) * self.speed_scale**2).tolist()
+                    old_time = (
+                        point.time_from_start.sec
+                        + point.time_from_start.nanosec * 1e-9
+                    )
+                    new_time = (old_time / self.speed_scale) + last_slow_time + self.dT
+                    point.time_from_start = rclpy.duration.Duration(
+                        seconds=new_time
+                    ).to_msg()
+                duration_throw_to_home = self.rck.joint_traj_ruckig.duration
 
                 # --- Apply slowdown to THROW part as well ---
                 for point in traj_to_throw.points:
-                    point.velocities = (np.array(point.velocities) * speed_scale).tolist()
-                    point.accelerations = (np.array(point.accelerations) * speed_scale**2).tolist()
+                    point.velocities = (np.array(point.velocities) * self.speed_scale).tolist()
+                    point.accelerations = (np.array(point.accelerations) * self.speed_scale**2).tolist()
                     old_time = (
                         point.time_from_start.sec
                         + point.time_from_start.nanosec * 1e-9
                     )
                     point.time_from_start = rclpy.duration.Duration(
-                        seconds=old_time / speed_scale
+                        seconds=old_time / self.speed_scale
                     ).to_msg()
 
                 # --- Stitching trajectories (THROW + SLOW) ---
                 full_traj = JointTrajectory()
                 full_traj.joint_names = traj_to_throw.joint_names
-                full_traj.points = traj_to_throw.points + traj_slow.points
+                full_traj.points = traj_to_throw.points + traj_slow.points + traj_to_home.points
                 full_traj.header.stamp = self.get_clock().now().to_msg()
 
                 # Publish concatenated trajectory
                 self.get_logger().info("About to throw")
                 self.pub_traj.publish(full_traj)
                 self.time_init = time.time()
-                self.motion_duration = (duration_throw + delta_t_slow) / speed_scale
+                self.motion_duration = (duration_throw + self.delta_t_slow) / self.speed_scale
                 self.fsm_state = "THROWING"
 
         elif self.fsm_state == "THROWING":
-            gripper_delay_old = 50e-3
-            if (time.time() - (self.time_init + self.motion_duration)) > -gripper_delay_old:
+            # gripper_delay_old = 50e-3
+            gripper_delay = 150e-3
+            # gripper_delay = 0
+            # gripper_delay_old = 150e-3
+            if time.time() > self.time_init + self.motion_duration - self.delta_t_slow - gripper_delay:
                 time_start_release = self.get_clock().now().nanoseconds * 1e-9
                 self.time_open_gripper = time_start_release
                 if ACTIVATE_GRIPPER:

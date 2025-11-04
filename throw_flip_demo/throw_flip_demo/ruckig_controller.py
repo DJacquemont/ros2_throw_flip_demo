@@ -5,15 +5,16 @@ import copy
 from ruckig import InputParameter, OutputParameter, Result, Ruckig, Synchronization
 from ruckig import Trajectory as traj
 
+NB_JOINT = 6
 
 class Ruckig_controller:
     def __init__(self, utils=None, verbose=False):
         self.verbose = verbose
-        self.nb_joint = 6
+        NB_JOINT = 6
         self.dt = 1e-3
-        self.rck = Ruckig(self.nb_joint, self.dt)
-        self.inp = InputParameter(self.nb_joint)
-        self.out = OutputParameter(self.nb_joint)
+        self.rck = Ruckig(NB_JOINT, self.dt)
+        self.inp = InputParameter(NB_JOINT)
+        self.out = OutputParameter(NB_JOINT)
 
         # NOTE: Same margin_ratio for pos, vel, acc, etc. Could be different 
         margin_ratio = 1
@@ -40,18 +41,18 @@ class Ruckig_controller:
         self.inp.max_jerk = margin_ratio * utils.max_jerk
 
 
-        self.joint_traj_ruckig = traj(self.nb_joint)
+        self.joint_traj_ruckig = traj(NB_JOINT)
         self.time_init_traj_joint = time.time_ns() / 10**9   
 
         self.freq = 1/self.dt
 
-    def generate_trajectory(self, current_pose, current_velocity, target_pose, target_velocity):
+    def generate_trajectory(self, current_pose, current_velocity, target_pose, target_velocity, current_acceleration = [0.0] * NB_JOINT):
         self.inp.current_position = current_pose
         self.inp.current_velocity = current_velocity
-        self.inp.current_acceleration = [0.0] * self.nb_joint
+        self.inp.current_acceleration = current_acceleration
         self.inp.target_position = target_pose
         self.inp.target_velocity = target_velocity
-        self.inp.target_acceleration = [0.0] * self.nb_joint
+        self.inp.target_acceleration = [0.0] * NB_JOINT
 
         result = self.rck.calculate(self.inp, self.joint_traj_ruckig)
         if result == Result.ErrorInvalidInput:
@@ -183,11 +184,11 @@ class Ruckig_controller:
         stability_time=1
         def position_at_time(t):
             if t > self.time_traj_linear + stability_time:
-                return self.linear_traj[-1], [0.0] * self.nb_joint, [0.0] * self.nb_joint
+                return self.linear_traj[-1], [0.0] * NB_JOINT, [0.0] * NB_JOINT
             elif t > self.time_traj_linear:
-                return self.linear_traj[-1], [0.0] * self.nb_joint, [0.0] * self.nb_joint
+                return self.linear_traj[-1], [0.0] * NB_JOINT, [0.0] * NB_JOINT
             else:
-                return self.linear_traj[int(t * self.freq)], [0.0] * self.nb_joint, [0.0] * self.nb_joint
+                return self.linear_traj[int(t * self.freq)], [0.0] * NB_JOINT, [0.0] * NB_JOINT
     
         self.linear_position_at_time = position_at_time
 

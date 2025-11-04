@@ -107,7 +107,7 @@ class ThrowingController(Node):
             self.get_logger().info("Waiting for switch_controller service...")
 
         # Utility class for robot kinematic
-        self.robot_utils = RobotUtils(margin_position=0.9, margin_velocity=0.5, margin_acceleration=0.5, margin_torque=0.5, margin_jerk=0.5)
+        self.robot_utils = RobotUtils(margin_position=1.0, margin_velocity=0.85, margin_acceleration=0.8, margin_torque=0.5, margin_jerk=0.2)
         self.rck = Ruckig_controller(self.robot_utils)
         # self.robot_utils.q_center = 0.5*(self.robot_utils.max_position+self.robot_utils.min_position)
         
@@ -123,7 +123,8 @@ class ThrowingController(Node):
         # self.q_grasping = self.robot_utils.inverse_kinematics(rotation, translation, self.q0)
         # self.q_grasping = np.array([2*np.pi-1.48, -0.23, 2.52, 0.0, -0.95, np.pi])
         # self.q_grasping = np.array([1.506+2*np.pi*REAL_ARM, -0.285, 2.130, 0.004, 1.255, 3.054])
-        self.q_grasping = np.array([2*np.pi*REAL_ARM, -0.287, 2.153, 0.035, 1.206, 3.101])
+        # self.q_grasping = np.array([2*np.pi*REAL_ARM, -0.287, 2.153, 0.035, 1.206, 3.101])
+        self.q_grasping = np.array([1.490, -0.215, 2.200, 0.077, 1.125, 3.100])
         
         self.time_init = None
 
@@ -148,7 +149,8 @@ class ThrowingController(Node):
         self.fsm_state = "IDLE"
         
         self.dT = 1e-3
-        self.speed_scale = 0.15
+        # self.speed_scale = 1.0
+        self.speed_scale = 1.0
         self.timer = self.create_timer(self.dT, self.timer_callback)
         self.rck = Ruckig_controller(self.robot_utils)
         
@@ -276,7 +278,11 @@ class ThrowingController(Node):
         
         self.pub_traj.publish(trajectory_msg) 
 
-    def send_full_traj_msg(self, joint_traj_ruckig):
+    def send_full_traj_msg(self, joint_traj_ruckig, slow_speed=True):
+        if slow_speed:
+            speed_scale = 0.3
+        else:
+            speed_scale = 1.0
 
         trajectory_msg = JointTrajectory()
         trajectory_msg.joint_names = list(self.joint_limits.keys())
@@ -287,9 +293,9 @@ class ThrowingController(Node):
             pos, vel, acc = joint_traj_ruckig.at_time(t)
             point = JointTrajectoryPoint()
             point.positions = pos
-            point.velocities = (np.array(vel) * self.speed_scale).tolist()
-            point.accelerations = (np.array(vel) * self.speed_scale**2).tolist()
-            point.time_from_start = Duration(seconds=t / self.speed_scale).to_msg()
+            point.velocities = (np.array(vel) * speed_scale).tolist()
+            point.accelerations = (np.array(vel) * speed_scale**2).tolist()
+            point.time_from_start = Duration(seconds=t / speed_scale).to_msg()
             trajectory_msg.points.append(point)
             t += self.dT
 
@@ -299,12 +305,12 @@ class ThrowingController(Node):
         final_point.positions = pos
         final_point.velocities = vel
         final_point.accelerations = acc
-        final_point.time_from_start = Duration(seconds=self.rck.joint_traj_ruckig.duration / self.speed_scale).to_msg()
+        final_point.time_from_start = Duration(seconds=self.rck.joint_traj_ruckig.duration / speed_scale).to_msg()
         trajectory_msg.points.append(final_point)
 
         self.pub_traj.publish(trajectory_msg)
         
-        new_duration = joint_traj_ruckig.duration/self.speed_scale
+        new_duration = joint_traj_ruckig.duration/speed_scale
         return new_duration
         
     def send_full_traj_msg_linear(self):
