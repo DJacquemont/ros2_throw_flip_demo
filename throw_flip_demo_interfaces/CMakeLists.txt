@@ -11,6 +11,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/StampedJointState.msg"
   "msg/Trajectory.msg"
   "msg/Waypoint.msg"
+  "msg/Int32Stamped.msg"
+  "msg/BoolStamped.msg"
   "srv/SetTarget.srv"
   DEPENDENCIES std_msgs sensor_msgs
 )

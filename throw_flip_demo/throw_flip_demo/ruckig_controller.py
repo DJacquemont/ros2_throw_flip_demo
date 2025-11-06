@@ -46,13 +46,13 @@ class Ruckig_controller:
 
         self.freq = 1/self.dt
 
-    def generate_trajectory(self, current_pose, current_velocity, target_pose, target_velocity, current_acceleration = [0.0] * NB_JOINT):
+    def generate_trajectory(self, current_pose, current_velocity, target_pose, target_velocity, current_acceleration = [0.0] * NB_JOINT, target_acceleration = [0.0] * NB_JOINT):
         self.inp.current_position = current_pose
         self.inp.current_velocity = current_velocity
         self.inp.current_acceleration = current_acceleration
         self.inp.target_position = target_pose
         self.inp.target_velocity = target_velocity
-        self.inp.target_acceleration = [0.0] * NB_JOINT
+        self.inp.target_acceleration = target_acceleration
 
         result = self.rck.calculate(self.inp, self.joint_traj_ruckig)
         if result == Result.ErrorInvalidInput:

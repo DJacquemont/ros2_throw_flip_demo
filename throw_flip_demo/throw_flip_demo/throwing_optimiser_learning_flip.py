@@ -18,7 +18,7 @@ from std_srvs.srv import Trigger
 
 # import state_representation as sr
 from .robot_utils import RobotUtils
-from .class_throwing_controller import REAL_ARM
+from .class_throwing_controller import NB_JOINTS
 
 import pinocchio as pin
 # import cvxpy as cp
@@ -124,10 +124,12 @@ class ThrowingOptimiserMod(Node):               # ROS2: Inherit from Node
             # qd = np.array([0.0, 0.32, 0.99, 0, 1.16, -np.pi])
             # qd = np.array([0, 0.32, 0.99, 0, 1.16, -np.pi])
             
-            qd = np.array([2*np.pi*REAL_ARM, 0.61086524, 1.30899694, 0., 0.52359878, np.pi])
+            qd = np.array([0., 0.61086524, 1.30899694, 0., 0.52359878, np.pi])
             # velocity_throw = 0.6
             velocity_throw = 3.2
-            p_dot = np.array([-1, 0, 1])
+            # p_dot = np.array([-1, 0, 1])
+            theta = np.radians(45)
+            p_dot = np.array([-np.cos(theta), 0, np.sin(theta)])
             p_dot = velocity_throw *(p_dot / np.linalg.norm(p_dot))
             qd_dot = self.robot_utils.inverse_velocity(qd, p_dot, None)
             

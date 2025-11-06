@@ -1,4 +1,5 @@
 import time
+import threading
 import copy
 import rclpy
 from rclpy.node import Node
@@ -10,8 +11,7 @@ import math
 from scipy.spatial.transform import Rotation as R
 from throw_flip_demo.robot_utils import RobotUtils
 
-from throw_flip_demo_interfaces.msg import StampedJointState
-from throw_flip_demo_interfaces.msg import Trajectory
+from throw_flip_demo_interfaces.msg import StampedJointState, BoolStamped, Int32Stamped
 from throw_flip_demo_interfaces.srv import SetTarget
 from std_srvs.srv import Trigger
 from std_msgs.msg import String, Float32MultiArray, Float64MultiArray, Header
@@ -27,7 +27,6 @@ from Robotiq2F85Driver.Robotiq2F85Driver import Robotiq2F85Driver
 
 NB_JOINTS = 6
 ACTIVATE_GRIPPER = True
-REAL_ARM = False
 
 class JointStateData:
     def __init__(self):
@@ -74,6 +73,7 @@ class ThrowingController(Node):
         self.free_flight = False
         self.flight_traj = []
         self.robot_state = RobotState()
+        self.rosdelay = rclpy.duration.Duration(seconds=0.3)
         self.throw_target = JointStateData()
         self.joint_state_received = False
         self.time_closing = 0
@@ -88,7 +88,9 @@ class ThrowingController(Node):
         # self.controller_gain_pub = self.create_publisher(StampedJointState, 'controller_gain', 1)
         self.exp_command_pub = self.create_publisher(PointStamped, 'exp_command', 1)
         self.infos_pub = self.create_publisher(Float32MultiArray, 'infos', 1)
-        self.pub_traj = self.create_publisher(JointTrajectory, '/joint_trajectory_controller/joint_trajectory', 10)
+        self.pub_traj = self.create_publisher(JointTrajectory, '/joint_trajectory_controller/joint_trajectory', 1)
+        self.open_gripper_pub = self.create_publisher(BoolStamped, '/debug/open_gripper', 1)
+        self.traj_state_pub = self.create_publisher(Int32Stamped, '/debug/trajectory_state', 1)
         
         # Create subscribers
         self.create_subscription(JointState, "joint_states", self.joint_state_callback, 1)
@@ -107,11 +109,11 @@ class ThrowingController(Node):
             self.get_logger().info("Waiting for switch_controller service...")
 
         # Utility class for robot kinematic
-        self.robot_utils = RobotUtils(margin_position=1.0, margin_velocity=0.85, margin_acceleration=0.8, margin_torque=0.5, margin_jerk=0.2)
+        self.robot_utils = RobotUtils(margin_position=1.0, margin_velocity=1.0, margin_acceleration=0.65, margin_torque=0.5, margin_jerk=0.1)
         self.rck = Ruckig_controller(self.robot_utils)
         # self.robot_utils.q_center = 0.5*(self.robot_utils.max_position+self.robot_utils.min_position)
         
-        self.robot_utils.q_center = np.array([2*np.pi*REAL_ARM, -1.54, 2.03, 0, 1.16, np.pi])
+        self.robot_utils.q_center = np.array([0., -1.54, 2.03, 0, 1.16, np.pi])
         #min = np.array([-2.8973, -1.7628, -2.8973, -3.0718, -2.8973, -0.0175, -2.8973])
         #max = np.array([ 2.8973,  1.7628,  2.8973, -0.0698,  2.8973,  3.7525,  2.8973])
 
@@ -149,7 +151,6 @@ class ThrowingController(Node):
         self.fsm_state = "IDLE"
         
         self.dT = 1e-3
-        # self.speed_scale = 1.0
         self.speed_scale = 1.0
         self.timer = self.create_timer(self.dT, self.timer_callback)
         self.rck = Ruckig_controller(self.robot_utils)
@@ -377,7 +378,7 @@ class ThrowingController(Node):
         req.deactivate_controllers = stop_controllers
         req.activate_controllers = start_controllers
         req.strictness = SwitchController.Request.STRICT
-        req.activate_asap = True
+        req.activate_asap = False
 
         future = self.switch_client.call_async(req)
         rclpy.spin_until_future_complete(self, future)
@@ -392,7 +393,7 @@ class ThrowingController(Node):
         req = SwitchController.Request()
         req.deactivate_controllers = stop_controllers
         req.strictness = SwitchController.Request.STRICT
-        req.activate_asap = True
+        req.activate_asap = False
 
         future = self.switch_client.call_async(req)
         rclpy.spin_until_future_complete(self, future)
@@ -407,7 +408,7 @@ class ThrowingController(Node):
         req = SwitchController.Request()
         req.activate_controllers = start_controllers
         req.strictness = SwitchController.Request.STRICT
-        req.activate_asap = True
+        req.activate_asap = False
 
         future = self.switch_client.call_async(req)
         rclpy.spin_until_future_complete(self, future)
