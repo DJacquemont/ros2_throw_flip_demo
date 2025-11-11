@@ -26,7 +26,6 @@ from throw_flip_demo.ruckig_controller import Ruckig_controller
 from Robotiq2F85Driver.Robotiq2F85Driver import Robotiq2F85Driver
 
 NB_JOINTS = 6
-ACTIVATE_GRIPPER = True
 
 class JointStateData:
     def __init__(self):
@@ -52,6 +51,9 @@ class JointStateData:
 
     def set_velocities(self, vel):
         self._velocities=vel
+        
+    def set_torques(self, tor):
+        self._efforts = tor
 
     def update_state(self, msg):
         self._names = msg.name
@@ -140,13 +142,17 @@ class ThrowingController(Node):
         # self.f_velocity_trajectory = lambda t : np.zeros(NB_JOINTS)
         # self.f_acceleration_trajectory = lambda t : np.zeros(NB_JOINTS)
         
-        if ACTIVATE_GRIPPER:
-            tty_device = '/dev/ttyUSB1'
+        self.gripper_activate=False
+        tty_device = '/dev/ttyUSB1'
+        try:
             self.gripper_control = Robotiq2F85Driver(serial_number='FT89FKDO', tty_device=tty_device, debug=False)
             self.gripper_control.reset()
-            self.gripper_info = []
-            self.gripper_i = 0
+            self.gripper_activate = True
             self.get_logger().info("Gripper connected!")
+        except Exception as e:
+            self.gripper_activate = False
+            self.get_logger().error(f"Gripper NOT connected! Error: {e}")
+            
 
         self.fsm_state = "IDLE"
         
@@ -258,6 +264,7 @@ class ThrowingController(Node):
         if self.fsm_state == "IDLE_THROWING":
             self.throw_target.set_positions(np.array(request.target_state.position))
             self.throw_target.set_velocities(np.array(request.target_state.velocity))
+            self.throw_target.set_torques(np.array(request.target_state.effort))
             response.status = "OK"
         else:
             self.get_logger().info(f"Cannot set target — current state is {self.fsm_state}")

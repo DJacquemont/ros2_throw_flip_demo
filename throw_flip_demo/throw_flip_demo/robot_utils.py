@@ -28,18 +28,22 @@ class RobotUtils():
         # hard_min_position = np.array([-3 * np.pi / 2, -np.pi / 2 - 0.3, -0.05, -3 * np.pi / 2, -np.pi / 2, -3 * np.pi / 2])
         
         # Second joint limited
+        
+        self.update_margins(margin_position, margin_velocity, margin_acceleration, margin_torque, margin_jerk)
+
+        self.n = len(self.max_position)
+        
+    def update_margins(self, margin_position=0.9, margin_velocity=0.5, margin_acceleration=0.5, margin_torque=0.5, margin_jerk=0.5):
         hard_max_position = np.array([3 * np.pi / 2, np.pi / 2, np.pi, 3 * np.pi / 2, np.pi / 2, 3 * np.pi / 2])
         hard_min_position = np.array([-3 * np.pi / 2, -np.pi / 2, -0.05, -3 * np.pi / 2, -np.pi / 2, -3 * np.pi / 2])
-        
         self.max_position = np.array(margin_position * (hard_max_position - hard_min_position) + hard_min_position)
         self.min_position = np.array(margin_position * (hard_min_position - hard_max_position) + hard_max_position)
-
 
         self.max_velocity = margin_velocity * np.array([10, 10, 10, 13.6, 13.6, 13.6])
         self.max_acceleration = margin_acceleration * np.array([40, 50, 40, 10, 10, 10])
         self.max_jerk = margin_jerk * np.array([1500, 1500, 1500, 1500, 1500, 1500])
         self.max_torque = margin_torque * np.array([80, 80, 80, 60, 60, 60]) # This could be increased to 120, ex: must be changed in the shoulder_flexion.yaml
-        self.n = len(self.max_position)
+        
 
 
     ## Compute random joint position and velocity inside bounds (with margin)

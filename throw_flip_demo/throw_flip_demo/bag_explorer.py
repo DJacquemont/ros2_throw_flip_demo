@@ -202,6 +202,29 @@ def extract_bag_data(bag_path):
                 'reference_velocities': velocities,
                 'reference_accelerations': accelerations
             })
+            
+        # elif topic == '/joint_states':
+        #     msg = deserialize_message(msg_serialized, joint_msg_type)
+        #     traj_start_time = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        #     feedback_joint_states_positions.append(list(msg.feedback.positions))
+        #     feedback_joint_states_velocities.append(list(msg.feedback.positions))
+        #     feedback_joint_states_efforts.append(list(msg.feedback.positions))
+        #     time = []
+        #     positions = []
+        #     velocities = []
+        #     accelerations = []
+        #     for pt in msg.points:
+        #         t_point = traj_start_time + (pt.time_from_start.sec + pt.time_from_start.nanosec * 1e-9)
+        #         time.append(t_point)
+        #         positions.append(list(pt.positions))
+        #         velocities.append(list(pt.velocities))
+        #         accelerations.append(list(pt.accelerations))
+        #     trajectory_chunks.append({
+        #         'time': time,
+        #         'reference_positions': positions,
+        #         'reference_velocities': velocities,
+        #         'reference_accelerations': accelerations
+        #     })
         
         # Debug: open gripper
         elif topic == '/debug/open_gripper':

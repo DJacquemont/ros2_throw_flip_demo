@@ -34,17 +34,26 @@ class Ruckig_controller:
         self.utils = utils
         self.hard_max_position = utils.max_position
         self.hard_min_position = utils.min_position
-        self.max_position = margin_ratio * (self.hard_max_position - self.hard_min_position) + self.hard_min_position
-        self.min_position = margin_ratio * (self.hard_min_position - self.hard_max_position) + self.hard_max_position 
-        self.inp.max_velocity = margin_ratio * utils.max_velocity
-        self.inp.max_acceleration = margin_ratio * utils.max_acceleration
-        self.inp.max_jerk = margin_ratio * utils.max_jerk
+        self.max_position = (self.hard_max_position - self.hard_min_position) + self.hard_min_position
+        self.min_position = (self.hard_min_position - self.hard_max_position) + self.hard_max_position 
+        self.inp.max_velocity = utils.max_velocity
+        self.inp.max_acceleration = utils.max_acceleration
+        self.inp.max_jerk = utils.max_jerk
 
 
         self.joint_traj_ruckig = traj(NB_JOINT)
         self.time_init_traj_joint = time.time_ns() / 10**9   
 
         self.freq = 1/self.dt
+        
+    def update_param_max_val(self):
+        self.inp.max_velocity = self.utils.max_velocity
+        self.inp.max_acceleration = self.utils.max_acceleration
+        self.inp.max_jerk = self.utils.max_jerk
+        print("self.inp.max_velocity: ", self.inp.max_velocity)
+        print("self.inp.max_acceleration: ", self.inp.max_acceleration)
+        print("self.inp.max_jerk: ", self.inp.max_jerk)
+        
 
     def generate_trajectory(self, current_pose, current_velocity, target_pose, target_velocity, current_acceleration = [0.0] * NB_JOINT, target_acceleration = [0.0] * NB_JOINT):
         self.inp.current_position = current_pose

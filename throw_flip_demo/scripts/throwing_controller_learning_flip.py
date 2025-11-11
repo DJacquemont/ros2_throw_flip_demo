@@ -17,7 +17,7 @@ from datetime import datetime
 import threading
 import yaml
 from throw_flip_demo.utils import is_objective_reached
-from throw_flip_demo.class_throwing_controller import ThrowingController, ACTIVATE_GRIPPER
+from throw_flip_demo.class_throwing_controller import ThrowingController
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
 # import state_representation as sr
@@ -67,7 +67,7 @@ class run_fsm:
         elif self.fsm_state == "PICKING":
             if gripper_state_open == False:
                 self.get_logger().info("Gripper closing")
-                if ACTIVATE_GRIPPER:
+                if self.gripper_activate:
                     self.gripper_control.go_to(opening=0, speed=150, force=30, blocking_call=False)
                 self.fsm_state = "GRIPPING"
                 self.time_closing = time.time()
@@ -112,21 +112,28 @@ class run_fsm:
                 # Generate THROW trajectory
                 q_throw = self.throw_target.get_positions()
                 q_throw_dot = self.throw_target.get_velocities()
+                q_throw_dot_dot = self.throw_target.get_torques()
                 self.throw_target.set_positions(None)
                 self.throw_target.set_velocities(None)
+                self.throw_target.set_torques(None)
 
-                q_slow_dotdot = - self.experiment_param[2] * q_throw_dot #* 30
                 self.rck.generate_trajectory(current_position,
                                                 current_velocity,
                                                 q_throw,
                                                 q_throw_dot,
-                                                target_acceleration = q_slow_dotdot)
+                                                target_acceleration = q_throw_dot_dot)
                 traj_to_throw = self.rck.get_full_trajectory(list(self.joint_limits.keys()), self.get_clock().now().to_msg())
                 duration_throw = self.rck.joint_traj_ruckig.duration
+                
+                cartesian_pos = self.robot_utils.forward_kinematic(np.array(traj_to_throw.points[-1].positions))
+                cartesian_vel =  self.robot_utils.forward_velocity(np.array(traj_to_throw.points[-1].positions), np.array(traj_to_throw.points[-1].velocities))
+                self.get_logger().info(f"Last point position (cartesian): {cartesian_pos}")
+                self.get_logger().info(f"Last point velocity (cartesian): {cartesian_vel}")
 
                 # Generate SLOW trajectory
                 self.delta_t_slow = 0.1  # [s]
                 t = np.arange(0, self.delta_t_slow + self.dT, self.dT)
+                q_slow_dotdot = q_throw_dot_dot - self.experiment_param[2] * q_throw_dot #*10 #*30
 
                 t_col = t[:, np.newaxis]
                 q_slow_dot = q_throw_dot + q_slow_dotdot * t_col
@@ -145,12 +152,17 @@ class run_fsm:
                         seconds=(duration_throw + float(t[i]) + self.dT) / self.speed_scale
                     ).to_msg()
                     traj_slow.points.append(p)
-                    
+                
+                self.robot_utils.update_margins(margin_position=1.0, margin_velocity=1.0, margin_acceleration=0.30, margin_torque=0.5, margin_jerk=0.1)
+                self.rck.update_param_max_val()
+                
                 self.rck.generate_trajectory(traj_slow.points[-1].positions,
                                                 traj_slow.points[-1].velocities,
                                                 self.q0, self.q0_dot, traj_slow.points[-1].accelerations)
                 
-                
+                self.robot_utils.update_margins(margin_position=1.0, margin_velocity=1.0, margin_acceleration=0.65, margin_torque=0.5, margin_jerk=0.1)
+                self.rck.update_param_max_val()
+    
                 traj_to_home = self.rck.get_full_trajectory(list(self.joint_limits.keys()), self.get_clock().now().to_msg())
                 
                 last_slow_time = (
@@ -208,6 +220,7 @@ class run_fsm:
 
         elif self.fsm_state == "THROWING":
             gripper_delay = 50e-3
+            # gripper_delay = 125e-3
             # gripper_delay = 200e-3
             # gripper_delay = 160e-3
             # gripper_delay = 0
@@ -220,7 +233,7 @@ class run_fsm:
                 msg.header.stamp = self.get_clock().now().to_msg()
                 msg.data = gripper_state_open
                 self.open_gripper_pub.publish(msg)
-                if ACTIVATE_GRIPPER:
+                if self.gripper_activate:
                     self.gripper_control.go_to(opening=85, speed=100, force=235, blocking_call=False)
                 self.free_flight = True
                 
@@ -504,14 +517,19 @@ if __name__ == '__main__':
                                                        trajectory_chunks, 
                                                        throwing_controller.robot_utils, 
                                                        debug_signals,
-                                                       align_to_throw=True)
+                                                       align_to_throw=True,
+                                                       time_delta_throw=3)
             fig_vel = plot_velocity_comparison_cartesian(controller_data, 
                                                          trajectory_chunks,
                                                          throwing_controller.robot_utils, 
-                                                         debug_signals)
+                                                         debug_signals,
+                                                         align_to_throw=True,
+                                                         time_delta_throw=3)
             fig_acc = plot_acceleration_comparison_joint(controller_data,
                                                          trajectory_chunks,
-                                                         debug_signals)
+                                                         debug_signals,
+                                                         align_to_throw=True,
+                                                         time_delta_throw=3)
             plt.show()
 
             time_enter_flying = throwing_controller.time_open_gripper + 0.2
