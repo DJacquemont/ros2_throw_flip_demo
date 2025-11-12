@@ -15,13 +15,15 @@ from throw_flip_demo_interfaces.msg import StampedJointState, BoolStamped, Int32
 from throw_flip_demo_interfaces.srv import SetTarget
 from std_srvs.srv import Trigger
 from std_msgs.msg import String, Float32MultiArray, Float64MultiArray, Header
-from geometry_msgs.msg import PointStamped, Point, PoseStamped
-from sensor_msgs.msg import JointState
+from geometry_msgs.msg import PointStamped, Point, PoseStamped, Twist
+from sensor_msgs.msg import JointState, Joy
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from controller_manager_msgs.srv import SwitchController
 from rclpy.duration import Duration
 
 from throw_flip_demo.ruckig_controller import Ruckig_controller
+
+from throw_flip_demo.onrobot_gripper import TwoFG7
 
 from Robotiq2F85Driver.Robotiq2F85Driver import Robotiq2F85Driver
 
@@ -94,6 +96,9 @@ class ThrowingController(Node):
         self.open_gripper_pub = self.create_publisher(BoolStamped, '/debug/open_gripper', 1)
         self.traj_state_pub = self.create_publisher(Int32Stamped, '/debug/trajectory_state', 1)
         
+        self.ridgeback_cmd_vel = self.create_publisher(Twist, '/ridgeback_velocity_controller/cmd_vel', 1)
+        self.ridgeback_max_speed = 0.5
+        
         # Create subscribers
         self.create_subscription(JointState, "joint_states", self.joint_state_callback, 1)
         # self.create_subscription(PointStamped, 'box_position', self.box_callback, 1)
@@ -102,6 +107,8 @@ class ThrowingController(Node):
         qos_profile = QoSProfile(depth=10, reliability=QoSReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(PoseStamped, "com_bar/pose_from_dynaarm", self.object_callback, qos_profile)
         self.create_subscription(PoseStamped, "darko_target_box/pose_from_dynaarm", self.target_callback, qos_profile)
+        self.create_subscription(Joy, "/bluetooth_teleop/joy", self.joy_callback, 1)
+        self.gripper_state_open = True
         
         # Create services
         self.create_service(Trigger, 'reset_app', self.reset_callback)
@@ -128,7 +135,8 @@ class ThrowingController(Node):
         # self.q_grasping = np.array([2*np.pi-1.48, -0.23, 2.52, 0.0, -0.95, np.pi])
         # self.q_grasping = np.array([1.506+2*np.pi*REAL_ARM, -0.285, 2.130, 0.004, 1.255, 3.054])
         # self.q_grasping = np.array([2*np.pi*REAL_ARM, -0.287, 2.153, 0.035, 1.206, 3.101])
-        self.q_grasping = np.array([1.490, -0.215, 2.200, 0.077, 1.125, 3.100])
+        # self.q_grasping = np.array([1.490, -0.215, 2.200, 0.077, 1.125, 3.100]) # mock item
+        self.q_grasping = np.array([1.523, -0.243, 2.105, 0.054, 1.251, 3.027]) # real item
         
         self.time_init = None
 
@@ -142,16 +150,26 @@ class ThrowingController(Node):
         # self.f_velocity_trajectory = lambda t : np.zeros(NB_JOINTS)
         # self.f_acceleration_trajectory = lambda t : np.zeros(NB_JOINTS)
         
-        self.gripper_activate=False
-        tty_device = '/dev/ttyUSB1'
-        try:
-            self.gripper_control = Robotiq2F85Driver(serial_number='FT89FKDO', tty_device=tty_device, debug=False)
-            self.gripper_control.reset()
-            self.gripper_activate = True
-            self.get_logger().info("Gripper connected!")
-        except Exception as e:
-            self.gripper_activate = False
-            self.get_logger().error(f"Gripper NOT connected! Error: {e}")
+        self.gripper_activate=True
+        # tty_device = '/dev/ttyUSB1'
+        # try:
+        #     self.gripper_control = Robotiq2F85Driver(serial_number='FT89FKDO', tty_device=tty_device, debug=False)
+        #     self.gripper_control.reset()
+        #     self.gripper_activate = True
+        #     self.get_logger().info("Gripper connected!")
+        # except Exception as e:
+        #     self.gripper_activate = False
+        #     self.get_logger().error(f"Gripper NOT connected! Error: {e}")
+        
+            
+        ip = "192.168.1.1"
+        onrobot_gripper_id = 0
+        self.onrobot_gripper = TwoFG7(ip, onrobot_gripper_id)
+        self.onrobot_gripper.twofg_grip_external(target_width=35, target_force=30, speed=100)        
+        time.sleep(2)
+        self.onrobot_gripper.twofg_grip_external(target_width=70, target_force=30, speed=100)
+        
+        
             
 
         self.fsm_state = "IDLE"
@@ -180,6 +198,10 @@ class ThrowingController(Node):
         infos = Float32MultiArray()
         infos.data.extend(data)
         self.infos_pub.publish(infos)
+        
+    def joy_callback(self, msg):
+        if msg.buttons[0] == 1:
+            self.gripper_state_open = False
 
 
     ## ---- ROS conversion and callbacks functions ---- ##
@@ -288,7 +310,7 @@ class ThrowingController(Node):
 
     def send_full_traj_msg(self, joint_traj_ruckig, slow_speed=True):
         if slow_speed:
-            speed_scale = 0.3
+            speed_scale = 0.5
         else:
             speed_scale = 1.0
 

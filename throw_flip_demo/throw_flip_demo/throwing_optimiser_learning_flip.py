@@ -127,9 +127,11 @@ class ThrowingOptimiserMod(Node):               # ROS2: Inherit from Node
             qd = np.array([0., 0.61086524, 1.30899694, 0., 0.52359878, np.pi])
             # velocity_throw = 0.6
             # velocity_throw = 3.2
-            velocity_throw = 2.0
+            velocity_throw = 3.1
+            # velocity_throw = 2.0
             # p_dot = np.array([-1, 0, 1])
-            theta = np.radians(40)
+            theta = np.radians(45)
+            # theta = np.radians(40)
             p_dot = np.array([-np.cos(theta), 0, np.sin(theta)])
             p_dot = velocity_throw *(p_dot / np.linalg.norm(p_dot))
             qd_dot = self.robot_utils.inverse_velocity(qd, p_dot, None)

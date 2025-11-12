@@ -9,8 +9,8 @@ services:
       dockerfile: docker/Dockerfile
       args:
         ROS_DISTRO: humble
-      ssh:
-        default: ${SSH_AUTH_SOCK}
+      # ssh:
+      #   default: ${SSH_AUTH_SOCK}
         
     devices:
       - /dev/ttyUSB1:/dev/ttyUSB1
@@ -21,13 +21,13 @@ services:
     cap_add:
       - ALL
 
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [ gpu ]
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [ gpu ]
     volumes:
       - ../throw_flip_demo:/home/${ROS_USER}/ros2_ws/src/throw_flip_demo
       - ../throw_flip_demo_interfaces:/home/${ROS_USER}/ros2_ws/src/throw_flip_demo_interfaces

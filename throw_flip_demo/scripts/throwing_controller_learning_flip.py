@@ -9,7 +9,7 @@ from rclpy.time import Time
 from rclpy.duration import Duration
 import pandas as pd
 import os
-from pynput import keyboard
+# from pynput import keyboard
 import matplotlib.pyplot as plt
 from scipy.spatial.transform import Rotation as R
 import subprocess
@@ -25,11 +25,13 @@ from geometry_msgs.msg import PointStamped, Point
 from std_msgs.msg import String
 from throw_flip_demo_interfaces.msg import BoolStamped, Int32Stamped
 
-from throw_flip_demo.bag_explorer import extract_bag_data, plot_trajectory_comparison_cartesian, plot_velocity_comparison_cartesian, plot_acceleration_comparison_joint
+from geometry_msgs.msg import Twist
+
+from throw_flip_demo.bag_explorer import extract_bag_data, plot_trajectory_comparison_cartesian, plot_velocity_comparison_cartesian, plot_acceleration_comparison_joint, plot_end_effector_angular_velocity
 
 class run_fsm:
     def run(self):
-        global gripper_state_open
+        # global gripper_state_open
         
         robot_state = self.robot_state
         current_position = robot_state.joint_state.get_positions()
@@ -38,7 +40,8 @@ class run_fsm:
         msg = String()
         msg.data = self.fsm_state
         self.fsm_state_pub.publish(msg)
-
+        
+        ridgeback_speed = 0.
         throw_traj_state = 0
         ## ---------------- FSM ---------------- ##
         
@@ -65,10 +68,11 @@ class run_fsm:
                 self.get_logger().info("Picking object: Press C to close")
 
         elif self.fsm_state == "PICKING":
-            if gripper_state_open == False:
+            if self.gripper_state_open == False:
                 self.get_logger().info("Gripper closing")
                 if self.gripper_activate:
-                    self.gripper_control.go_to(opening=0, speed=150, force=30, blocking_call=False)
+                    self.onrobot_gripper.twofg_grip_external(target_width=35, target_force=30, speed=100)
+                    # self.gripper_control.go_to(opening=0, speed=150, force=30, blocking_call=False)
                 self.fsm_state = "GRIPPING"
                 self.time_closing = time.time()
 
@@ -112,7 +116,8 @@ class run_fsm:
                 # Generate THROW trajectory
                 q_throw = self.throw_target.get_positions()
                 q_throw_dot = self.throw_target.get_velocities()
-                q_throw_dot_dot = self.throw_target.get_torques()
+                q_slow_dotdot = - self.experiment_param[2] * q_throw_dot # * 7 #*30
+                # q_throw_dot_dot = self.throw_target.get_torques()
                 self.throw_target.set_positions(None)
                 self.throw_target.set_velocities(None)
                 self.throw_target.set_torques(None)
@@ -121,7 +126,7 @@ class run_fsm:
                                                 current_velocity,
                                                 q_throw,
                                                 q_throw_dot,
-                                                target_acceleration = q_throw_dot_dot)
+                                                target_acceleration = q_slow_dotdot)
                 traj_to_throw = self.rck.get_full_trajectory(list(self.joint_limits.keys()), self.get_clock().now().to_msg())
                 duration_throw = self.rck.joint_traj_ruckig.duration
                 
@@ -133,7 +138,6 @@ class run_fsm:
                 # Generate SLOW trajectory
                 self.delta_t_slow = 0.1  # [s]
                 t = np.arange(0, self.delta_t_slow + self.dT, self.dT)
-                q_slow_dotdot = q_throw_dot_dot - self.experiment_param[2] * q_throw_dot #*10 #*30
 
                 t_col = t[:, np.newaxis]
                 q_slow_dot = q_throw_dot + q_slow_dotdot * t_col
@@ -225,16 +229,19 @@ class run_fsm:
             # gripper_delay = 160e-3
             # gripper_delay = 0
             # gripper_delay_old = 150e-3
-            if (self.get_clock().now() > self.time_init + Duration(seconds=self.throw_duration - gripper_delay)) and not gripper_state_open:
+            ridgeback_speed = self.ridgeback_max_speed
+            
+            if (self.get_clock().now() > self.time_init + Duration(seconds=self.throw_duration - gripper_delay)) and not self.gripper_state_open:
                 time_start_release = self.get_clock().now().nanoseconds * 1e-9
                 self.time_open_gripper = time_start_release
-                gripper_state_open = True
+                self.gripper_state_open = True
                 msg = BoolStamped()
                 msg.header.stamp = self.get_clock().now().to_msg()
-                msg.data = gripper_state_open
+                msg.data = self.gripper_state_open
                 self.open_gripper_pub.publish(msg)
                 if self.gripper_activate:
-                    self.gripper_control.go_to(opening=85, speed=100, force=235, blocking_call=False)
+                    # self.gripper_control.go_to(opening=85, speed=100, force=235, blocking_call=False)
+                    self.onrobot_gripper.twofg_grip_external(target_width=70, target_force=30, speed=100)
                 self.free_flight = True
                 
             # Publish current trajectory segment
@@ -247,9 +254,12 @@ class run_fsm:
                     throw_traj_state = 2  # SLOW
                 else:
                     throw_traj_state = 3  # HOMING
+                    ridgeback_speed = 0.
                     if elapsed > Duration(seconds=self.homing_start_time + self.homing_duration) and (np.linalg.norm(current_velocity) < 0.05):
                         self.get_logger().info("FSM complete")
                         self.fsm_state = "COMPLETE"
+                        
+            
             
         traj_state_msg = Int32Stamped()
         traj_state_msg.header.stamp = self.get_clock().now().to_msg()
@@ -258,8 +268,12 @@ class run_fsm:
         
         msg = BoolStamped()
         msg.header.stamp = self.get_clock().now().to_msg()
-        msg.data = gripper_state_open
+        msg.data = self.gripper_state_open
         self.open_gripper_pub.publish(msg)
+        
+        msg = Twist()
+        msg.linear.x = ridgeback_speed
+        self.ridgeback_cmd_vel.publish(msg)
 
 # ------------------------------------------------------------------------------------
 # Data saving helpers
@@ -290,21 +304,21 @@ def load_progress(folder_name, file_name):
 # ------------------------------------------------------------------------------------
 # Keyboard + plotting helpers
 # ------------------------------------------------------------------------------------
-def on_press(key):
-    global save_state, gripper_state_open
-    try:
-        if key.char == 's':
-            save_state = "save"
-        elif key.char == 'd':
-            save_state = "delete"
-        elif key.char == 'c':
-            gripper_state_open = False
-    except AttributeError:
-        pass
+# def on_press(key):
+#     global save_state, gripper_state_open
+#     try:
+#         if key.char == 's':
+#             save_state = "save"
+#         elif key.char == 'd':
+#             save_state = "delete"
+#         elif key.char == 'c':
+#             gripper_state_open = False
+#     except AttributeError:
+#         pass
 
-def start_keyboard_listener():
-    listener = keyboard.Listener(on_press=on_press)
-    listener.start()
+# def start_keyboard_listener():
+#     listener = keyboard.Listener(on_press=on_press)
+#     listener.start()
 
 def param_to_string(experiment_param):
     pitch, speed, damping = experiment_param
@@ -337,8 +351,8 @@ def write_experiment_yaml(exp_name, obj_lenght, obj_mass, obj_com, com_state, de
 # ------------------------------------------------------------------------------------
 if __name__ == '__main__':
 
-    listener_thread = threading.Thread(target=start_keyboard_listener, daemon=True)
-    listener_thread.start()
+    # listener_thread = threading.Thread(target=start_keyboard_listener, daemon=True)
+    # listener_thread.start()
 
     save_state = "wait"
     flight_traj = []
@@ -433,6 +447,8 @@ if __name__ == '__main__':
                  "/vrpn_client_node/com_bar/pose",
                  "/vrpn_client_node/com_bar/pose_com",
                  "/com_bar/pose_from_dynaarm",
+                 "/com_bar/pose",
+                 "/ridgeback/pose",
                  "/vrpn_client_node/franka_base16/pose",
                  "/vrpn_client_node/darko_target_box/pose",
                  "/vrpn_client_node/darko_target_box/pose_from_franka_base16",
@@ -471,7 +487,7 @@ if __name__ == '__main__':
             throwing_controller.gripper_info = []
             throwing_controller.gripper_i = 0
             
-            gripper_state_open = True
+            throwing_controller.gripper_state_open = True
 
             try:
                 throwing_controller.deactivate_controller(['freedrive_controller'])
@@ -511,18 +527,21 @@ if __name__ == '__main__':
             # Plot the rosbag
             data = extract_bag_data(os.path.join(bag_path, "log_0.db3"))
             controller_data = data["controller_state"]
+            joints_feedback_data = data["joints_feedback"]
             trajectory_chunks = data["trajectory_chunks"]
             debug_signals = data["debug_signals"]
             fig_pos = plot_trajectory_comparison_cartesian(controller_data, 
                                                        trajectory_chunks, 
                                                        throwing_controller.robot_utils, 
                                                        debug_signals,
+                                                       joints_feedback_data,
                                                        align_to_throw=True,
                                                        time_delta_throw=3)
             fig_vel = plot_velocity_comparison_cartesian(controller_data, 
                                                          trajectory_chunks,
                                                          throwing_controller.robot_utils, 
                                                          debug_signals,
+                                                         joints_feedback_data,
                                                          align_to_throw=True,
                                                          time_delta_throw=3)
             fig_acc = plot_acceleration_comparison_joint(controller_data,
@@ -530,6 +549,13 @@ if __name__ == '__main__':
                                                          debug_signals,
                                                          align_to_throw=True,
                                                          time_delta_throw=3)
+            fig_angvel = plot_end_effector_angular_velocity(controller_data, 
+                                                        trajectory_chunks, 
+                                                        throwing_controller.robot_utils, 
+                                                        debug_signals, 
+                                                        joints_feedback_data,
+                                                        align_to_throw=True,
+                                                        time_delta_throw=3)
             plt.show()
 
             time_enter_flying = throwing_controller.time_open_gripper + 0.2
@@ -543,6 +569,7 @@ if __name__ == '__main__':
                     fig_pos.savefig(os.path.join(bag_path, "throw_trajectory_pos.png"), dpi=300, bbox_inches='tight')
                     fig_vel.savefig(os.path.join(bag_path, "throw_trajectory_vel.png"), dpi=300, bbox_inches='tight')
                     fig_acc.savefig(os.path.join(bag_path, "throw_trajectory_acc.png"), dpi=300, bbox_inches='tight')
+                    fig_angvel.savefig(os.path.join(bag_path, "throw_trajectory_angvel.png"), dpi=300, bbox_inches='tight')
                     
                     df_summary_exp.loc[len(df_summary_exp)] = {
                         'ID': trial_name, 'Trial': f"T{j+1}", 'object_mass': object_mass,

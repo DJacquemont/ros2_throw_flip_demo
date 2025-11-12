@@ -66,9 +66,9 @@ USER ${USER}
 
 # Copy working folder inside docker
 WORKDIR /home/${USER}/ros2_ws/src
-COPY ../throw_flip_demo ./throw_flip_demo
-COPY ../throw_flip_demo_interfaces ./throw_flip_demo_interfaces
-COPY ../2f85-python-driver ./2f85-python-driver
+COPY ./throw_flip_demo ./throw_flip_demo
+COPY ./throw_flip_demo_interfaces ./throw_flip_demo_interfaces
+COPY ./2f85-python-driver ./2f85-python-driver
 
 
 # Ensure correct ownership of the workspace
@@ -83,6 +83,7 @@ RUN rosdep install --from-paths /home/${USER}/ros2_ws/src --ignore-src -r -y
 
 # WORKDIR /home/${USER}/ros2_ws/src/2f85-python-driver
 RUN pip3 install /home/${USER}/ros2_ws/src/2f85-python-driver
+RUN pip3 install pycurl
 
 ENV PYTHONPATH "${PYTHONPATH}:/opt/openrobots/lib/python3.10/site-packages/"
     
