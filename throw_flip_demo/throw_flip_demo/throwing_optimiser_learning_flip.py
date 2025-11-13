@@ -12,7 +12,7 @@ import copy
 from throw_flip_demo_interfaces.srv import SetTarget
 from throw_flip_demo_interfaces.msg import StampedJointState, Trajectory
 from geometry_msgs.msg import PointStamped
-from sensor_msgs.msg import JointState
+from sensor_msgs.msg import JointState, Joy
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 
@@ -60,11 +60,13 @@ class ThrowingOptimiserMod(Node):               # ROS2: Inherit from Node
         self.exp_command_sub = self.create_subscription(
             PointStamped, 'exp_command', self.command_callback, 1)
         self.create_subscription(Trajectory, 'joint_trajectory', self.planner_callback, 1)
+        self.create_subscription(Joy, "/bluetooth_teleop/joy", self.joy_callback, 1)
 
         self.set_target_client = self.create_client(SetTarget, 'set_target')
         self.reset_client = self.create_client(Trigger, 'reset_app')
 
         self.target_publisher = self.create_publisher(JointState, 'target_state', 1)
+        self.velocity_throw = 4.9
 
     ## ---- ROS callbacks ---- ##
     # def state_callback(self, robot_state):
@@ -75,6 +77,14 @@ class ThrowingOptimiserMod(Node):               # ROS2: Inherit from Node
         self.fsm_state = fsm_message.data
         if self.fsm_state == "IDLE":
             self.box_position = np.ones(3) * np.inf
+            
+    def joy_callback(self, msg):
+        if msg.buttons[1] == 1:
+            self.velocity_throw = 3.3
+            self.get_logger().info(f"Speed set: 3.3")
+        if msg.buttons[2] == 1:
+            self.velocity_throw = 4.9
+            self.get_logger().info(f"Speed set: 4.9")
 
     def planner_callback(self, motion):
         time_traj = []
@@ -124,17 +134,27 @@ class ThrowingOptimiserMod(Node):               # ROS2: Inherit from Node
             # qd = np.array([0.0, 0.32, 0.99, 0, 1.16, -np.pi])
             # qd = np.array([0, 0.32, 0.99, 0, 1.16, -np.pi])
             
+            # self.qThrow = np.array([0, 1.35, 0.89, 0, 0.1, 3.14])
+            # self.qThrow_dot = 0.1 * np.array([0, -3.84, -7.78, 0, -5.25, 0])
+            
             qd = np.array([0., 0.61086524, 1.30899694, 0., 0.52359878, np.pi])
+            # qd = np.array([0., 1.02, 0.65, 0., 0.52359878, np.pi])
+            # qd = np.array([0, 1.35, 0.89, 0, 0.1, 3.14])
             # velocity_throw = 0.6
             # velocity_throw = 3.2
-            velocity_throw = 3.1
+            velocity_throw = 4.9
+            velocity_throw = 3.3
+            # velocity_throw = 5
+            # velocity_throw = 3.0
             # velocity_throw = 2.0
             # p_dot = np.array([-1, 0, 1])
             theta = np.radians(45)
             # theta = np.radians(40)
             p_dot = np.array([-np.cos(theta), 0, np.sin(theta)])
-            p_dot = velocity_throw *(p_dot / np.linalg.norm(p_dot))
+            p_dot = self.velocity_throw *(p_dot / np.linalg.norm(p_dot))
             qd_dot = self.robot_utils.inverse_velocity(qd, p_dot, None)
+            # qd_dot = 0.5 * np.array([0, -3.84, -7.78, 0, -5.25, 0])
+            # qd_dot = 0.4 * np.array([0, -3.84, -7.78, 0, -5.25, 0])
             qd_dotdot = qd_dot * 0.5
             self.get_logger().info(f"qd: {qd}")
             self.get_logger().info(f"qd_dot: {qd_dot}")

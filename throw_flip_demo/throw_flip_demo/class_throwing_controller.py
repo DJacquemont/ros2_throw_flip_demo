@@ -118,7 +118,9 @@ class ThrowingController(Node):
             self.get_logger().info("Waiting for switch_controller service...")
 
         # Utility class for robot kinematic
-        self.robot_utils = RobotUtils(margin_position=1.0, margin_velocity=1.0, margin_acceleration=0.65, margin_torque=0.5, margin_jerk=0.1)
+        # self.robot_utils = RobotUtils(margin_position=1.0, margin_velocity=1.0, margin_acceleration=0.95, margin_torque=0.9, margin_jerk=0.9)
+        # self.robot_utils = RobotUtils(margin_position=1.0, margin_velocity=1.0, margin_acceleration=0.9, margin_torque=0.9, margin_jerk=0.9)
+        self.robot_utils = RobotUtils(margin_position=1.0, margin_velocity=1.0, margin_acceleration=1.0, margin_torque=1.0, margin_jerk=1.0)
         self.rck = Ruckig_controller(self.robot_utils)
         # self.robot_utils.q_center = 0.5*(self.robot_utils.max_position+self.robot_utils.min_position)
         
@@ -151,6 +153,7 @@ class ThrowingController(Node):
         # self.f_acceleration_trajectory = lambda t : np.zeros(NB_JOINTS)
         
         self.gripper_activate=True
+        self.move_base = False
         # tty_device = '/dev/ttyUSB1'
         # try:
         #     self.gripper_control = Robotiq2F85Driver(serial_number='FT89FKDO', tty_device=tty_device, debug=False)
@@ -202,6 +205,13 @@ class ThrowingController(Node):
     def joy_callback(self, msg):
         if msg.buttons[0] == 1:
             self.gripper_state_open = False
+            
+        if msg.buttons[13] == 1:
+            self.move_base = True
+            self.get_logger().info(f"Platform set to move")
+        if msg.buttons[14] == 1:
+            self.move_base = False
+            self.get_logger().info(f"Platform set static")
 
 
     ## ---- ROS conversion and callbacks functions ---- ##
@@ -310,7 +320,7 @@ class ThrowingController(Node):
 
     def send_full_traj_msg(self, joint_traj_ruckig, slow_speed=True):
         if slow_speed:
-            speed_scale = 0.5
+            speed_scale = 0.3
         else:
             speed_scale = 1.0
 
