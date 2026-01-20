@@ -71,8 +71,8 @@ class run_fsm:
             if self.gripper_state_open == False:
                 self.get_logger().info("Gripper closing")
                 if self.gripper_activate:
-                    self.onrobot_gripper.twofg_grip_external(target_width=35, target_force=30, speed=100)
-                    # self.gripper_control.go_to(opening=0, speed=150, force=30, blocking_call=False)
+                    # self.onrobot_gripper.twofg_grip_external(target_width=35, target_force=30, speed=100)
+                    self.gripper_control.go_to(opening=0, speed=150, force=30, blocking_call=False)
                 self.fsm_state = "GRIPPING"
                 self.time_closing = time.time()
 
@@ -288,8 +288,8 @@ class run_fsm:
                 msg.data = self.gripper_state_open
                 self.open_gripper_pub.publish(msg)
                 if self.gripper_activate:
-                    # self.gripper_control.go_to(opening=85, speed=100, force=235, blocking_call=False)
-                    self.onrobot_gripper.twofg_grip_external(target_width=70, target_force=30, speed=100)
+                    self.gripper_control.go_to(opening=85, speed=100, force=235, blocking_call=False)
+                    # self.onrobot_gripper.twofg_grip_external(target_width=70, target_force=30, speed=100)
                 self.free_flight = True
                 
             if (self.get_clock().now() < self.time_init + Duration(seconds=self.duration_first + 0.5)):

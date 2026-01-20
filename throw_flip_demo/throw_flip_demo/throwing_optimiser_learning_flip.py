@@ -142,8 +142,8 @@ class ThrowingOptimiserMod(Node):               # ROS2: Inherit from Node
             # qd = np.array([0, 1.35, 0.89, 0, 0.1, 3.14])
             # velocity_throw = 0.6
             # velocity_throw = 3.2
-            velocity_throw = 4.9
-            velocity_throw = 3.3
+            # velocity_throw = 4.9
+            # velocity_throw = 3.3
             # velocity_throw = 5
             # velocity_throw = 3.0
             # velocity_throw = 2.0

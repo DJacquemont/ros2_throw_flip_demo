@@ -154,23 +154,24 @@ class ThrowingController(Node):
         
         self.gripper_activate=True
         self.move_base = False
-        # tty_device = '/dev/ttyUSB1'
-        # try:
-        #     self.gripper_control = Robotiq2F85Driver(serial_number='FT89FKDO', tty_device=tty_device, debug=False)
-        #     self.gripper_control.reset()
-        #     self.gripper_activate = True
-        #     self.get_logger().info("Gripper connected!")
-        # except Exception as e:
-        #     self.gripper_activate = False
-        #     self.get_logger().error(f"Gripper NOT connected! Error: {e}")
+        tty_device = '/dev/ttyUSB3'
+        try:
+            self.gripper_control = Robotiq2F85Driver(serial_number='FT89FKDO', tty_device=tty_device, debug=False)
+            self.gripper_control.reset()
+            self.gripper_activate = True
+            self.get_logger().info("Gripper connected!")
+        except Exception as e:
+            self.gripper_activate = False
+            self.get_logger().error(f"Gripper NOT connected! Error: {e}")
+        
         
             
-        ip = "192.168.1.1"
-        onrobot_gripper_id = 0
-        self.onrobot_gripper = TwoFG7(ip, onrobot_gripper_id)
-        self.onrobot_gripper.twofg_grip_external(target_width=35, target_force=30, speed=100)        
-        time.sleep(2)
-        self.onrobot_gripper.twofg_grip_external(target_width=70, target_force=30, speed=100)
+        # ip = "192.168.1.1"
+        # onrobot_gripper_id = 0
+        # self.onrobot_gripper = TwoFG7(ip, onrobot_gripper_id)
+        # self.onrobot_gripper.twofg_grip_external(target_width=35, target_force=30, speed=100)        
+        # time.sleep(2)
+        # self.onrobot_gripper.twofg_grip_external(target_width=70, target_force=30, speed=100)
         
         
             
